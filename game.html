@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>C 語言關鍵字大亂鬥</title>
+<meta name="claude:search" content="判斷單字是不是 C 語言關鍵字的圈叉小遊戲。可選題數，單人分三種難度，多人掃 QR Code 連線對戰，並附關鍵字圖鑑。復古藍色編輯器風格。">
+<style>
+:root{--bg:#1226a8;--panel:#0b1a7a;--ink:#f4f6ff;--hi:#ffe45c;--cy:#63e6f0;--ok:#1f8f4e;--no:#c4343b;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 ui-monospace,Consolas,"Noto Sans TC",monospace}
+main{max-width:680px;margin:auto;padding:16px}
+h1{color:var(--hi);font-size:1.7rem;margin:8px 0}
+.box{border:3px double var(--cy);background:var(--panel);padding:16px;margin:12px 0}
+button,select{font:inherit;border:0;padding:10px 14px;background:#d5d9e8;color:#0b1240;cursor:pointer;box-shadow:4px 4px 0 #000}
+button:focus-visible,select:focus-visible{outline:3px solid var(--hi)}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.opts button{text-align:left}
+.opts .ok{background:var(--ok);color:#fff}.opts .no{background:var(--no);color:#fff}
+pre{white-space:pre-wrap;color:var(--hi);margin:8px 0}
+dt{color:var(--hi);font-weight:700}dd{margin:0 0 8px}
+.ox{display:grid;grid-template-columns:1fr 1fr;gap:16px}.ox button{font-size:4rem;line-height:1.4}
+.word{font-size:2.6rem;color:var(--hi);text-align:center;overflow-wrap:anywhere}
+input{font:inherit;padding:10px;max-width:100%}#qr{background:#fff;padding:16px;width:max-content;margin:auto}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const K=`auto:宣告區域自動變數（預設值，很少寫出來）
+break:跳出迴圈或 switch
+case:switch 裡的一個分支
+char:字元型別
+const:宣告後不可修改
+continue:跳過本次迴圈，進入下一次
+default:switch 中沒有任何 case 符合時執行
+do:先執行一次，再檢查條件的迴圈
+double:雙精度浮點數
+else:if 條件不成立時執行
+enum:列舉一組具名整數常數
+extern:宣告定義在別處的變數或函式
+float:單精度浮點數
+for:含初值、條件、遞增的迴圈
+goto:直接跳到指定標籤
+if:條件判斷
+int:整數型別
+long:長整數修飾字
+register:建議把變數放在暫存器
+return:結束函式並可傳回值
+short:短整數修飾字
+signed:可表示正數與負數
+sizeof:取得型別或變數占用的位元組數
+static:保留變數值，或限制只在本檔案可見
+struct:把不同型別的資料組成結構
+switch:依整數值選擇多個分支
+typedef:替型別取新名字
+union:多個成員共用同一塊記憶體
+unsigned:只表示零與正數
+void:沒有型別或沒有回傳值
+volatile:值可能被外部改變，不可任意最佳化
+while:條件成立時重複執行`.split('\n').map(s=>s.split(':'));
+const URL0=location.href.split('#')[0];
+const NOT={easy:'class def import public private function print echo lambda package new this try catch throw interface'.split(' '),
+mid:'var let val fn func elif except finally yield async await extends implements namespace template virtual'.split(' '),
+hard:'foreach elseif unless until match defer chan mut impl trait string byte final native synchronized transient friend mutable explicit operator'.split(' ')};
+const LV={easy:['簡單',10],mid:['普通',7],hard:['困難',4]};
+const app=document.getElementById('app'),$=id=>document.getElementById(id);
+const mix=a=>a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(v=>v[1]);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let timer,subs=[],key=null,run=0;
+const show=h=>{clearInterval(timer);key=null;app.innerHTML=h};
+const on=(id,f)=>$(id).onclick=f;
+const leave=()=>{run++;subs.forEach(u=>u());subs=[]};
+const counts=id=>`<label>題數 <select id="${id}">${[5,10,20,30].map(n=>`<option ${n==10?'selected':''}>${n}</option>`).join('')}</select></label>`;
+function make(n,lv){const no=NOT[lv];const y=mix(K.map(k=>k[0])),x=mix(no);
+return mix([...Array(n)].map((_,i)=>i%2?x[(i>>1)%x.length]:y[(i>>1)%y.length]))}
+const isKey=w=>K.find(k=>k[0]==w);
+function menu(){leave();const code=(location.hash.match(/^#r-(\d{4})$/)||[])[1]||'';
+show(`<h1>C 語言關鍵字大亂鬥</h1><p>出現一個單字：是 C 語言關鍵字就選 ◯，不是就選 ✕。</p>
+<div class="box"><b>單人</b><div class="row">${counts('sn')}<label>難度 <select id="lv"><option value="easy">簡單（10 秒）</option><option value="mid">普通（7 秒）</option><option value="hard">困難（4 秒）</option></select></label><button id="solo">開始</button></div></div>
+<div class="box"><b>多人連線對戰</b><div class="row"><input id="name" maxlength="10" placeholder="你的暱稱" aria-label="暱稱"></div>
+<div class="row">${counts('mn')}<button id="host">建立房間</button></div>
+<div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="4 位房號" aria-label="房號" value="${code}"><button id="join">加入房間</button></div><p id="err" role="alert"></p></div>
+<button id="book">關鍵字圖鑑</button>`);
+on('solo',()=>{const lv=$('lv').value;play(make(+$('sn').value,lv),LV[lv][1])});
+on('host',()=>enter(true));on('join',()=>enter(false));
+on('book',()=>{show(`<button id="back">回主選單</button><h1>32 個關鍵字（C89）</h1><dl class="box">${K.map(k=>`<dt>${k[0]}</dt><dd>${k[1]}</dd>`).join('')}</dl>`);on('back',menu)})}
+const PRE='ckw-battle-';
+function enter(host){const err=$('err'),name=$('name').value.trim(),n=+$('mn').value;
+const code=host?String(Math.floor(1000+Math.random()*9000)):$('code').value.trim();
+if(!name)return err.textContent='請先輸入暱稱';
+if(!/^\d{4}$/.test(code))return err.textContent='請輸入 4 位房號';
+if(!window.Peer)return err.textContent='連線元件載入失敗，請檢查網路後重新整理。';
+leave();err.textContent='連線中…';const my=run;
+const peer=host?new Peer(PRE+code):new Peer();subs.push(()=>peer.destroy());
+const fail=t=>{if(my!=run)return;const e=$('err')||$('list');if(e)e.textContent=t};
+peer.on('error',e=>fail(e.type=='peer-unavailable'?'找不到這個房間':e.type=='unavailable-id'?'房號重複，請再建立一次':'連線失敗，請換個網路再試。'));
+let players=[],words=null,playing=false,send=()=>{};
+const draw=()=>{const l=$('list');if(l)l.innerHTML=[...players].sort((x,y)=>y.score-x.score).map((p,i)=>`<p>${i+1}. ${esc(p.name)}：${Number(p.score)||0} 分（已答 ${Number(p.done)||0} 題）</p>`).join('')};
+const begin=w=>{if(playing)return;playing=true;play(w,7,(score,done)=>send(score,done),()=>{show(`<div class="box"><h1>對戰排名</h1><p>房主請留在此頁，分數才會繼續更新。</p><div id="list"></div></div><button id="quit">回主選單</button>`);draw();on('quit',menu)})};
+if(host){const conns=[];players=[{name,score:0,done:0}];
+const sync=()=>{conns.forEach(c=>c.open&&c.send({players}));draw()};
+send=(score,done)=>{Object.assign(players[0],{score,done});sync()};
+peer.on('connection',c=>{let p=null;c.on('data',d=>{if(!p){p={name:String(d.name).slice(0,10),score:0,done:0};players.push(p);conns.push(c);if(words)c.send({words})}else{p.score=Number(d.score)||0;p.done=Number(d.done)||0}sync()})});
+peer.on('open',()=>{if(my!=run)return;lobby(code,true,()=>{words=make(n,'mid');conns.forEach(c=>c.open&&c.send({words}));begin(words)});draw()})}
+else peer.on('open',()=>{const c=peer.connect(PRE+code,{reliable:true});
+c.on('open',()=>{if(my!=run)return;c.send({name});lobby(code,false);send=(score,done)=>c.send({score,done})});
+c.on('data',d=>{if(my!=run)return;if(d.players){players=d.players;draw()}if(d.words)begin(d.words)});
+c.on('close',()=>fail('房主已離線'))})}
+function lobby(code,host,start){const link=URL0+'#r-'+code;
+show(`<div class="box"><h1>房號 ${code}</h1><div id="qr"></div><p style="overflow-wrap:anywhere;text-align:center;user-select:all">${esc(link)}</p>${location.protocol=='file:'?'<p>目前是從電腦直接開啟，請先放到網站上，別人才能掃碼加入。</p>':''}<div id="list"></div>${host?'<button id="go">開始對戰</button>':'<p>等房主開始…</p>'}</div><button id="quit">離開</button>`);
+if(window.QRCode)new QRCode($('qr'),{text:link,width:200,height:200});
+if(host)on('go',start);on('quit',menu)}
+function play(words,sec,report,finish){let i=0,score=0,right=0;
+const next=()=>{if(i>=words.length){if(finish)return finish();show(`<div class="box"><h1>${score} 分</h1><p>答對 ${right} / ${words.length} 題</p><button id="back">回主選單</button></div>`);return on('back',menu)}
+const w=words[i];let left=sec,done=false;
+show(`<p>第 ${i+1} / ${words.length} 題　${score} 分　剩 <b id="sec">${sec}</b> 秒</p><div class="box"><div class="word">${esc(w)}</div></div>
+<div class="ox"><button id="o" aria-label="是關鍵字">◯</button><button id="x" aria-label="不是關鍵字">✕</button></div><p id="msg" aria-live="polite"></p><div class="row"><button id="quit">離開</button></div>`);
+const answer=v=>{if(done)return;done=true;clearInterval(timer);const k=isKey(w),ok=v===!!k;if(ok){right++;score++}else score--;
+$('o').disabled=$('x').disabled=true;$('o').style.background=k?'#1f8f4e':'';$('x').style.background=k?'':'#1f8f4e';
+$('msg').textContent=(ok?'答對，加 1 分！':v===null?'時間到，扣 1 分。':'答錯，扣 1 分。')+(k?`${w} 是關鍵字：${k[1]}`:`${w} 不是 C 語言關鍵字`);i++;
+if(report){const s=score,d=i;report(s,d)}
+const my=run;setTimeout(()=>{if(my==run)next()},1600)};
+on('o',()=>answer(true));on('x',()=>answer(false));on('quit',menu);key=c=>{if(c=='o')answer(true);if(c=='x')answer(false)};
+timer=setInterval(()=>{$('sec').textContent=--left;if(left<=0)answer(null)},1000)};next()}
+addEventListener('keydown',e=>{if(key&&e.target.tagName!='INPUT')key(e.key.toLowerCase())});
+addEventListener('hashchange',menu);
+menu();
+</script>
+</body>
+</html>
